@@ -1,0 +1,12 @@
+# 평가 비중 (킥오프에서 합의 후 조정)
+weights:
+  quality: 0.5    # 3개 심판 다수결
+  latency: 0.2    # wall-clock 지연
+  tokens:  0.2    # 총 토큰
+  citation: 0.1   # 출처 정확성
+judges:            # 키 있는 것만 활성
+  - claude
+  - gpt
+  - gemini
+generation:        # 재현성 위해 고정 권장
+  temperature: 0.0
