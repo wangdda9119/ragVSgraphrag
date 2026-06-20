@@ -2,6 +2,8 @@ __pycache__/
 *.pyc
 .env
 graphrag/_work/
+rag/_vector_db/
+rag/logs/
 eval/results.jsonl
 eval/verdict.json
 .venv/
