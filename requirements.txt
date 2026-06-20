@@ -1,0 +1,21 @@
+# 공통
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2.6
+
+# RAG팀
+langchain>=0.2
+langchain-openai>=0.1
+langchain-community>=0.2
+faiss-cpu>=1.8
+openai>=1.30
+tiktoken>=0.7
+
+# GraphRAG팀
+graphrag>=1.0
+pandas>=2.0
+pyarrow>=15.0
+
+# 심판 (eval/judge.py) — 있는 것만 설치해도 됨
+anthropic>=0.30
+google-generativeai>=0.7

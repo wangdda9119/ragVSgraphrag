@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+graphrag/_work/
+eval/results.jsonl
+eval/verdict.json
+.venv/
