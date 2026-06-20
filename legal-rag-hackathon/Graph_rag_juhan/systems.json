@@ -1,0 +1,9 @@
+{
+  "_comment": "비교 대상 시스템 레지스트리. 병합되면 각 RAG 시스템을 enabled:true 로 켜고 url 을 맞추세요. type=graphrag_local 은 우리 엔진(직접 호출), type=http 는 공통 POST /answer 계약을 따르는 외부 서버.",
+  "systems": [
+    {"name": "GraphRAG-juhan", "type": "graphrag_local", "method": "graph", "hops": 1, "enabled": true},
+    {"name": "RAG-1", "type": "http", "url": "http://localhost:8001/answer", "enabled": false},
+    {"name": "RAG-2", "type": "http", "url": "http://localhost:8003/answer", "enabled": false},
+    {"name": "RAG-3", "type": "http", "url": "http://localhost:8004/answer", "enabled": false}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "nodes_total": 518,
+  "nodes_by_type": {
+    "law": 3,
+    "article": 301,
+    "ext_law": 214
+  },
+  "edges_total": 1890,
+  "edges_by_relation": {
+    "시행": 2,
+    "소속": 301,
+    "외부참조": 481,
+    "참조": 613,
+    "위임": 120,
+    "타법참조": 373
+  },
+  "articles": 301
+}

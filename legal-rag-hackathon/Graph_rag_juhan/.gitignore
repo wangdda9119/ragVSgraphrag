@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+# _work 은 prepare_corpus.py 로 재생성 가능(미사용 graphrag 스캐폴딩 포함) → 커밋 제외
+_work/
+# 배치/비교 산출물
+answers.json
+comparison.json
+comparison.md
