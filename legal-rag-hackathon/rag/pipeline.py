@@ -1,64 +1,105 @@
 """
-rag/pipeline.py  —  RAG팀(3명) 작업 파일
-=========================================
-표준 RAG: corpus 를 청크로 쪼개 임베딩 → 벡터 검색 → LLM 생성.
-단일 조문 포인트 조회에 강하다. 너희에게 유리한 질문은 이런 형태:
-  "부가가치세 세율은?"  → 제30조 한 곳만 찾으면 끝.
-
-채워야 할 곳: TODO 표시.
-계약(common/schema.py)과 토큰/지연 측정(common/metrics.py)은 반드시 준수.
+rag/pipeline.py
+===============
+RAG 파이프라인 오케스트레이터.
+loader / indexer / retriever / generator 모듈을 조합해
+POST /answer 와 CLI 양쪽에서 사용할 수 있는 RagPipeline 클래스를 제공합니다.
 """
 from __future__ import annotations
 import os
-from pathlib import Path
+import logging
+
 from common.schema import AnswerResponse, Citation
 from common.metrics import measure_latency, TokenCounter
 
-CORPUS = Path(__file__).resolve().parent.parent / "data" / "corpus"
+from rag.config import load_dotenv, HAS_OPENAI, OpenAI
+from rag.loader import load_corpus
+from rag.indexer import VectorIndex
+from rag.retriever import Retriever
+from rag.generator import Generator
+
+logger = logging.getLogger("rag.pipeline")
 
 
 class RagPipeline:
+    """
+    RAG 파이프라인 전체를 조합하는 클래스.
+
+    초기화 순서:
+        1. .env 로드 → API Key 확인
+        2. Corpus 로딩 (loader)
+        3. 벡터 인덱스 빌드 (indexer)
+        4. Retriever / Generator 인스턴스 생성
+    """
+
     def __init__(self) -> None:
-        self.docs = self._load_corpus()
-        # TODO: 임베딩 모델 초기화 (예: OpenAI text-embedding-3-small)
-        # TODO: 벡터스토어 구축 (FAISS / Chroma). corpus 가 작으니 인메모리로 충분.
-        self._build_index()
+        # 1. 환경 변수 로드
+        load_dotenv()
 
-    def _load_corpus(self) -> list[dict]:
-        docs = []
-        import json
-        for p in CORPUS.glob("*.jsonl"):
-            for line in p.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    docs.append(json.loads(line))
-        return docs
+        # 2. OpenAI 클라이언트 초기화
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if HAS_OPENAI and api_key:
+            self._client = OpenAI(api_key=api_key)
+            logger.info("OpenAI client initialized.")
+        else:
+            self._client = None
+            logger.warning(
+                "OPENAI_API_KEY not set or openai package missing. "
+                "Running in OFFLINE/MOCK mode."
+            )
 
-    def _build_index(self) -> None:
-        # TODO: 각 조문(text)을 청크로 임베딩해 벡터 인덱스 구성.
-        #   - 조문이 짧으니 조문 1개 = 청크 1개로 시작해도 됨.
-        #   - source 필드를 메타데이터로 보존(인용 출처용).
-        pass
+        # 3. Corpus 로딩
+        self.docs = load_corpus()
+
+        # 4. 벡터 인덱스 빌드
+        self._vector_index = VectorIndex()
+        self._vector_index.build(self.docs, self._client)
+
+        # 5. Retriever / Generator 초기화
+        self._retriever = Retriever(self.docs, self._vector_index, self._client)
+        self._generator = Generator(self._client)
+
+    # ── 공개 API ───────────────────────────────────────────
 
     def retrieve(self, question: str, k: int = 4) -> list[dict]:
-        # TODO: 질문 임베딩 → 상위 k개 조문 반환.
-        #   반환 형식: [{"source":..., "text":...}, ...]
-        raise NotImplementedError("RAG팀: 벡터 검색 구현")
+        """외부에서 검색만 사용할 때의 진입점."""
+        return self._retriever.retrieve(question, k)
 
     def answer(self, question: str) -> AnswerResponse:
+        """질문에 대한 전체 RAG 파이프라인 실행."""
         tokens = TokenCounter()
+        logger.info(f"[Pipeline] Start: '{question}'")
+
         with measure_latency() as t:
-            ctx = self.retrieve(question)
-            # TODO: ctx 를 프롬프트에 넣어 LLM 호출, 답변 생성.
-            #   - LLM usage 를 tokens.add_from_openai(resp.usage) 로 누적.
-            #   - 임베딩 호출 토큰도 가능하면 누적(공정 비교).
-            answer_text = "TODO: LLM 생성 답변"
-            citations = [Citation(source=c["source"], snippet=c["text"][:80])
-                         for c in ctx]
+            # 검색
+            ctx = self._retriever.retrieve(question)
+
+            # 생성
+            answer_text, llm_latency = self._generator.generate(
+                question, ctx, tokens
+            )
+
+            citations = [
+                Citation(source=d["source"], snippet=d["text"][:80])
+                for d in ctx
+            ]
+
+        total_latency = t["latency_ms"]
+        retrieval_latency = total_latency - llm_latency
+        logger.info(
+            f"[Pipeline] Done | total={total_latency:.2f}ms "
+            f"retrieval={retrieval_latency:.2f}ms LLM={llm_latency:.2f}ms"
+        )
+
         return AnswerResponse(
             answer=answer_text,
             citations=citations,
             tokens=tokens.to_usage(),
-            latency_ms=t["latency_ms"],
+            latency_ms=total_latency,
             system="rag",
-            meta={"retrieved_k": len(ctx)},
+            meta={
+                "retrieved_k": len(ctx),
+                "retrieval_latency_ms": retrieval_latency,
+                "llm_latency_ms": llm_latency,
+            },
         )
